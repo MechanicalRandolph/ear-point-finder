@@ -371,10 +371,10 @@ if (typeof document !== "undefined") {
 
   // Shared base drawing, reused by every result's thumbnail.
   document.body.insertAdjacentHTML("beforeend",
-    '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ear-base" viewBox="0 0 220 300">' +
+    '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="ear-base">' +
     '<path class="e-sil" d="' + EAR_OUTLINE + '"/>' +
     Object.keys(ZPATH).map(z => '<path class="e-z" d="' + ZPATH[z] + '"/>').join("") +
-    '<ellipse class="e-canal" cx="94" cy="170" rx="7" ry="11"/></symbol></svg>');
+    '<ellipse class="e-canal" cx="94" cy="170" rx="7" ry="11"/></g></defs></svg>');
 
   function marker(m) {
     if (!m) return "";
