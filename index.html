@@ -99,7 +99,28 @@ button:focus-visible, select:focus-visible, a:focus-visible, input[type="checkbo
 .status small { display: block; color: var(--muted); font-size: 0.9rem; margin-top: 0.15rem; }
 
 #results { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.pt { padding: 1rem 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.pt { padding: 1rem 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) 4.25rem; gap: 0.9rem; align-items: start; }
+.pt-body { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.ear { display: block; width: 100%; height: auto; }
+.e-sil { fill: var(--surface); stroke: var(--muted); stroke-width: 3; stroke-linejoin: round; }
+.e-z { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.e-canal { fill: var(--line); stroke: none; }
+.ear .hl { fill: var(--accent); stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.ear .hl.back { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 4; stroke-dasharray: 9 7; }
+.ear-cap { display: block; text-align: center; font-size: 0.7rem; color: var(--muted); line-height: 1.2; margin-top: 0.15rem; }
+.map { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.map summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 600; font-size: 0.95rem; }
+.map-inner { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; padding: 0 1rem 1rem; align-items: flex-start; }
+.map-inner .big { flex: 0 0 13.5rem; max-width: 100%; }
+.big .e-sil { fill: var(--bg); }
+.big .zone { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; cursor: pointer; }
+.big .zone:hover, .big .zone.on { fill: var(--accent-soft); stroke: var(--accent); }
+.big text { font-family: var(--font-code); font-size: 9.5px; font-weight: 500; fill: var(--fg); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.key { flex: 1 1 14rem; min-width: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 0.25rem 1rem; font-size: 0.9rem; }
+.key button { font: inherit; color: var(--fg); background: none; border: 0; padding: 0.15rem 0; cursor: pointer; text-align: left; display: flex; gap: 0.5rem; align-items: baseline; }
+.key button:hover { color: var(--accent); }
+.key .code { flex: 0 0 auto; min-width: 2.6rem; text-align: center; }
+.map-note { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: 0.85rem; }
 .pt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; }
 .pt h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.2rem; line-height: 1.25; margin: 0; }
 .code {
@@ -151,6 +172,15 @@ footer a { color: var(--accent); }
 
   <div class="chips" id="chips"><span>Try</span></div>
 
+  <details class="map" id="map">
+    <summary>Ear zone map</summary>
+    <div class="map-inner">
+      <div class="big" id="bigmap"></div>
+      <ul class="key" id="key"></ul>
+      <p class="map-note">Outer side of the ear, with the face to the left. Each result shows this diagram with its zone filled in. It marks the region of the ear, and the Location text gives the exact spot. Points in the Posterior zone are on the back of the ear. Select a zone to list only its points.</p>
+    </div>
+  </details>
+
   <p class="status" id="status" aria-live="polite"></p>
   <ul id="results"></ul>
   <div class="empty" id="empty" hidden></div>
@@ -170,6 +200,25 @@ const ZONES = {
   IN: "Intertragic notch", POS: "Posterior of ear", SAC: "Superior antihelix crus",
   SC: "Scapha", TF: "Triangular fossa", TR: "Tragus"
 };
+
+// Original schematic of the outer ear, viewBox 0 0 220 300, face to the left.
+const EAR_OUTLINE = "M62 100C50 60 80 12 128 12C178 12 204 60 200 120C197 170 170 200 150 228C138 250 128 288 100 288C74 288 62 258 66 228C68 214 70 206 72 200C60 190 58 160 66 148C70 138 66 120 62 100Z";
+const ZPATH = {
+  HX: "M62 100C50 60 80 12 128 12C178 12 204 60 200 120C197 170 170 200 150 228L140 220C158 195 180 165 182 120C185 70 165 30 128 30C95 30 72 62 78 100Z",
+  SC: "M128 30C165 30 185 70 182 120C180 165 158 195 140 220L130 212C146 190 166 162 168 120C170 78 152 44 128 44Z",
+  AH: "M168 120C166 162 146 190 130 212L118 204C132 184 150 158 152 120C153 105 150 95 146 88L162 84C166 95 168 108 168 120Z",
+  SAC: "M162 84C160 64 146 46 128 44L112 46C126 54 140 70 146 88Z",
+  IAC: "M146 88C130 84 105 84 84 92L86 106C106 98 132 100 152 106C152 99 150 93 146 88Z",
+  TF: "M112 46C126 54 140 70 146 88C130 84 105 84 84 92C80 72 92 54 112 46Z",
+  CYC: "M86 106C106 98 132 100 152 106L152 122C151 130 150 134 148 140L130 138C108 124 90 114 82 106Z",
+  HCS: "M62 100L78 100C84 112 108 124 130 138C110 140 88 140 68 146C64 132 64 115 62 100Z",
+  CVC: "M80 146C96 141 114 139 130 138L148 140C146 160 134 182 122 196C112 200 100 202 90 198C84 184 80 164 80 146Z",
+  TR: "M66 148C58 160 60 190 72 200L84 196C80 182 78 164 80 146Z",
+  IN: "M72 200L84 196C88 200 94 202 100 202L98 216C88 218 76 214 68 210Z",
+  AT: "M100 202C108 202 116 200 122 196L130 212L140 220C128 226 110 224 98 216Z",
+  EL: "M68 210C76 214 88 218 98 216C110 224 128 226 140 220L150 228C138 250 128 288 100 288C74 288 62 258 66 228Z"
+};
+const ZLABEL = { HX: [191, 104], SC: [175, 112], AH: [160, 148], SAC: [140, 62], IAC: [116, 94], TF: [112, 72], CYC: [122, 119], HCS: [84, 126], CVC: [112, 168], TR: [70, 174], IN: [85, 207], AT: [118, 212], EL: [104, 252] };
 
 // Everyday words -> the terms the source uses. Each alternative is matched on its own.
 const SYNONYMS = [
@@ -312,6 +361,33 @@ if (typeof document !== "undefined") {
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+  // Shared base drawing, reused by every result's thumbnail.
+  document.body.insertAdjacentHTML("beforeend",
+    '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ear-base" viewBox="0 0 220 300">' +
+    '<path class="e-sil" d="' + EAR_OUTLINE + '"/>' +
+    Object.keys(ZPATH).map(z => '<path class="e-z" d="' + ZPATH[z] + '"/>').join("") +
+    '<ellipse class="e-canal" cx="94" cy="170" rx="7" ry="11"/></symbol></svg>');
+
+  function thumb(zone) {
+    const name = ZONES[zone] || zone;
+    const hl = zone === "POS"
+      ? '<path class="hl back" d="' + EAR_OUTLINE + '"/>'
+      : (ZPATH[zone] ? '<path class="hl" d="' + ZPATH[zone] + '"/>' : "");
+    return '<div><svg class="ear" viewBox="0 0 220 300" role="img" aria-label="Ear diagram, ' + esc(name) + ' highlighted">' +
+      '<use href="#ear-base"/>' + hl + "</svg>" + (zone === "POS" ? '<span class="ear-cap">back of ear</span>' : "") + "</div>";
+  }
+
+  $("bigmap").innerHTML = '<svg class="ear" viewBox="0 0 220 300" role="img" aria-label="Map of the ear zones">' +
+    '<path class="e-sil" d="' + EAR_OUTLINE + '"/>' +
+    Object.keys(ZPATH).map(z => '<path class="zone" data-zone="' + z + '" d="' + ZPATH[z] + '"><title>' + esc(ZONES[z]) + "</title></path>").join("") +
+    '<ellipse class="e-canal" cx="94" cy="170" rx="7" ry="11"/>' +
+    Object.keys(ZLABEL).map(z => '<text x="' + ZLABEL[z][0] + '" y="' + ZLABEL[z][1] + '">' + z + "</text>").join("") + "</svg>";
+  $("key").innerHTML = Object.keys(ZONES).map(z =>
+    '<li><button type="button" data-zone="' + z + '"><span class="code">' + z + "</span>" + esc(ZONES[z]) + "</button></li>").join("");
+  function pickZone(z) { $("zone").value = $("zone").value === z ? "" : z; render(); }
+  $("bigmap").addEventListener("click", e => { const z = e.target.getAttribute && e.target.getAttribute("data-zone"); if (z) pickZone(z); });
+  $("key").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pickZone(b.getAttribute("data-zone")); });
+
   Object.keys(ZONES).forEach(z => {
     const o = document.createElement("option");
     o.value = z; o.textContent = ZONES[z] + " (" + z + ")";
@@ -335,14 +411,15 @@ if (typeof document !== "undefined") {
     const ind = p.terms.length
       ? '<p class="ind">' + p.terms.map(t => hits.has(t) ? "<mark>" + esc(t.raw) + "</mark>" : esc(t.raw)).join(", ") + "</p>"
       : '<p class="ind none">No indications listed on the source page.</p>';
-    return '<li class="pt"><div class="pt-head"><h2>' + esc(p.n) + '</h2><span class="code">' + esc(p.c) + "</span></div>" +
+    return '<li class="pt"><div class="pt-body"><div class="pt-head"><h2>' + esc(p.n) + '</h2><span class="code">' + esc(p.c) + "</span></div>" +
       '<p class="meta"><span>' + esc(meta) + "</span>" + badges.join("") + "</p>" + ind +
-      (p.l ? '<p class="loc"><span>Location</span>' + esc(p.l) + "</p>" : "") + "</li>";
+      (p.l ? '<p class="loc"><span>Location</span>' + esc(p.l) + "</p>" : "") + "</div>" + thumb(p.zone) + "</li>";
   }
 
   function render() {
     const raw = $("q").value;
     $("clear").hidden = !raw;
+    document.querySelectorAll("#bigmap .zone").forEach(el => el.classList.toggle("on", el.getAttribute("data-zone") === $("zone").value));
     const { results, related, hasQuery } = search(raw, { zone: $("zone").value, hidePreg: $("preg").checked });
     const n = results.length;
     const filtered = $("zone").value || $("preg").checked;
