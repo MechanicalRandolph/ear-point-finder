@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Ear Point Finder</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: one reading column; a sticky search bar on top, a plain ruled list of points below. */
+:root {
+  --bg: #f5f8f7;
+  --surface: #ffffff;
+  --fg: #14201d;
+  --muted: #586964;
+  --line: #d9e2df;
+  --accent: #0e6f66;
+  --accent-soft: #dbefec;
+  --mark: #fbe7a1;
+  --mark-fg: #3b2f00;
+  --warn: #a8401f;
+  --warn-soft: #fbe6de;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1514; --surface: #162120; --fg: #e5efec; --muted: #9bada8; --line: #27352f;
+    --accent: #62d0c2; --accent-soft: #153a36; --mark: #5c4b10; --mark-fg: #ffe9a6;
+    --warn: #f1a78e; --warn-soft: #3c1f17; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1514; --surface: #162120; --fg: #e5efec; --muted: #9bada8; --line: #27352f;
+  --accent: #62d0c2; --accent-soft: #153a36; --mark: #5c4b10; --mark-fg: #ffe9a6;
+  --warn: #f1a78e; --warn-soft: #3c1f17; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.5;
+}
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+  z-index: 10; background: var(--bg);
+}
+.wrap {
+  max-width: 46rem; margin: 0 auto; padding-block: 1.75rem 3rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 1.25rem;
+}
+h1 { font-family: var(--font-display); font-weight: 600; font-size: 1.85rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+.lede { margin: 0.4rem 0 0; color: var(--muted); max-width: 38rem; }
+
+.search {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: var(--bg); padding-block: 0.6rem; margin-block: -0.6rem;
+  display: flex; flex-direction: column; gap: 0.6rem;
+}
+.search label.big { font-weight: 600; font-size: 0.95rem; }
+.field { position: relative; }
+#q {
+  width: 100%; font: inherit; font-size: 1.1rem; color: var(--fg);
+  background: var(--surface); border: 2px solid var(--line); border-radius: 12px;
+  padding: 0.8rem 2.8rem 0.8rem 1rem;
+}
+#q::placeholder { color: var(--muted); }
+#q:focus { outline: none; border-color: var(--accent); }
+#clear {
+  position: absolute; right: 0.4rem; top: 50%; transform: translateY(-50%);
+  width: 2.2rem; height: 2.2rem; border: 0; border-radius: 8px; background: transparent;
+  color: var(--muted); font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+#clear:hover { background: var(--accent-soft); color: var(--fg); }
+.filters { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; font-size: 0.9rem; color: var(--muted); }
+.filters select {
+  font: inherit; color: var(--fg); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.5rem; max-width: 100%;
+}
+.filters label { display: inline-flex; gap: 0.4rem; align-items: center; }
+.filters input[type="checkbox"] { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chips span { color: var(--muted); font-size: 0.9rem; align-self: center; margin-right: 0.2rem; }
+.chip {
+  font: inherit; font-size: 0.9rem; color: var(--accent); background: var(--accent-soft);
+  border: 0; border-radius: 999px; padding: 0.3rem 0.8rem; cursor: pointer;
+}
+.chip:hover { filter: brightness(0.96); }
+button:focus-visible, select:focus-visible, a:focus-visible, input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+.status { margin: 0; }
+.status strong { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; }
+.status small { display: block; color: var(--muted); font-size: 0.9rem; margin-top: 0.15rem; }
+
+#results { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.pt { padding: 1rem 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.pt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; }
+.pt h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.2rem; line-height: 1.25; margin: 0; }
+.code {
+  font-family: var(--font-code); font-size: 0.85rem; font-weight: 500; letter-spacing: 0.02em;
+  color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 0.1rem 0.45rem;
+}
+.meta { margin: 0; color: var(--muted); font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: center; }
+.badge { font-size: 0.8rem; font-weight: 500; border-radius: 6px; padding: 0.05rem 0.45rem; border: 1px solid var(--line); color: var(--fg); }
+.badge.warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+.ind { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
+.ind.none { color: var(--muted); font-style: italic; }
+mark { background: var(--mark); color: var(--mark-fg); border-radius: 4px; padding: 0.05rem 0.2rem; font-weight: 500; }
+.more { font-size: 0.9rem; color: var(--accent); text-decoration: none; align-self: flex-start; }
+.more:hover { text-decoration: underline; }
+
+.empty { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; }
+.empty p { margin: 0 0 0.5rem; }
+.empty p:last-child { margin-bottom: 0; color: var(--muted); }
+
+footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction: column; gap: 0.5rem; }
+footer p { margin: 0; max-width: 40rem; }
+footer a { color: var(--accent); }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Ear Point Finder</h1>
+    <p class="lede">Type a symptom or condition to see which Li-Chun Huang ear points list it as an indication. Everyday words work: “period pain” also finds dysmenorrhea.</p>
+  </header>
+
+  <div class="search">
+    <label class="big" for="q">Symptom or condition</label>
+    <div class="field">
+      <input id="q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="headache, trouble sleeping, heartburn…">
+      <button id="clear" type="button" aria-label="Clear search" hidden>×</button>
+    </div>
+    <div class="filters">
+      <label for="zone">Ear zone
+        <select id="zone"><option value="">All zones</option></select>
+      </label>
+      <label for="preg"><input id="preg" type="checkbox"> Hide points to avoid in pregnancy</label>
+    </div>
+  </div>
+
+  <div class="chips" id="chips"><span>Try</span></div>
+
+  <p class="status" id="status" aria-live="polite"></p>
+  <ul id="results"></ul>
+  <div class="empty" id="empty" hidden></div>
+
+  <footer>
+    <p>Indications come from the public Li-Chun Huang auricular point pages on eLotus CORE (<a href="https://www.mastertungacupuncture.org/acupuncture/auricular/lch/points/listall" target="_blank" rel="noopener">mastertungacupuncture.org</a>), collected November 29, 2026. Each result links to its source page for the exact location.</p>
+    <p>This is an unofficial index for reference. It is not medical advice.</p>
+  </footer>
+</div>
+
+<script>
+const DATA = [{"c":"AH15","n":"Abdomen","s":"abdomen","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Diseases of the abdomen","Enteritis","Constipation","Dysmenorrhea","Puerperal hysterodynia","Obesity"]},{"c":"CYC17","n":"Abdominal Distension Area","s":"abdominal-distension-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Abdominal distension","Flatulence"]},{"c":"TF1","n":"Adnexa","s":"adnexa","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Appendicitis","Leukorrhea","Adnexitis","Dysmenorrhea"]},{"c":"TR1","n":"Adrenal Gland","s":"adrenal-gland","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Addison's disease","Cushing's syndrome","Allergic collagen (lupus)","Allergic diseases","Various inflammatory diseases","Rheumatic diseases","Hematochezia","Profuse menstruation","Functional menorrhagia","Bronchial asthma","Asthmatic bronchitis"]},{"c":"SC11","n":"Allergic Area","s":"allergic-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["All allergic diseases","Sinusitis","Bronchial asthma","Urticaria","Cutaneous pruritus","Rheumatism","Rheumatoid disorders","Low immunity"]},{"c":"SAC1","n":"Ankle","s":"ankle","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Sprain or contusion of the ankle","Arthritis of the ankle","Ankle swelling"]},{"c":"HX6","n":"Anus","s":"anus","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Internal hemorrhoids","External hemorrhoids","Mixed hemorrhoids","Prolapse of rectum and pruritus of the anus"]},{"c":"EL12","n":"Anxious Point","s":"anxious-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Depression","Anxiety","Stress","Nervousness","Fatigue","Cigarette and drug addictions"]},{"c":"TR13","n":"Apex of the Tragus","s":"apex-tragus","t":"point","e":"B","p":false,"b":1,"sd":2,"i":[]},{"c":"CYC7","n":"Appendix","s":"appendix","t":"point","e":"R","p":false,"b":0,"sd":2,"i":["Acute appendicitis","Chronic appendicitis"]},{"c":"SC7","n":"Arm Pit","s":"arm-pit","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Axilla pain","Swelling and hyperhidrosis"]},{"c":"CYC19","n":"Ascites Point","s":"ascites-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Water retention","Ascites","Dropsy","Angioneurotic edema","Obesity"]},{"c":"TR9","n":"Auriculotemporal Nerve Point","s":"auriculotemporal-nerve-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Trigeminal neuralgia","Especially neuralgia of the trigeminal nerve of the ramus of the mandible","Ear pain","Migraine","Dizziness due to functional disturbance of the cranial nerves"]},{"c":"POS17","n":"Be Happy Point","s":"be-happy-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Depression","Anxiety","Nervousness","Stress","Cigarette and drug addiction"]},{"c":"CYC18","n":"Belly Button","s":"belly-button","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Periumbilical pain","Umbilical hernia","Abdominal pain","Dysmenorrhea","Biliary ascariasis","Prostatitis"]},{"c":"CYC16","n":"Bile Duct","s":"bile-duct","t":"point","e":"R","p":false,"b":0,"sd":2,"i":["Cholangitis","Cholecystitis"]},{"c":"CYC13","n":"Bladder","s":"bladder","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Urinary frequency","Urinary urgency","Dysuria","Urinary retention","Pyelonephritis","Nocturia","Urinary incontinence","Occipital headache","Lumbago","Sciatica","Neurasthenia","Insomnia"]},{"c":"CVC8","n":"Blood Point","s":"blood-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Blood diseases"]},{"c":"AT15","n":"Brain","s":"brain","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Disorders of the brain","Insufficient blood supply to the brain","Cerebella ataxia","Epilepsy","Parkinson's disease","Stroke"]},{"c":"AT10","n":"Brain Stem","s":"brain-stem","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Liver wind","Convulsion","Brain related disorders","Meningeal irritation","Epilepsy","Schizophrenia","Cough"]},{"c":"AH8","n":"Breast","s":"breast","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Mastitis","Lobular hyperplasia of the breast","Hyperplasia of the ducts of the breasts","Breast cancer"]},{"c":"CVC4","n":"Bronchus","s":"bronchus","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Cough","Asthma","Phlegm","Acute tracheitis","Chronic tracheitis","Bronchial asthma","Bronchiectasis"]},{"c":"POS23","n":"C3-C4","s":"c3-c4","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Occipital headache","3rd and 4th cervical vertebral degeneration","Nuchal muscle tension","Dizziness"]},{"c":"POS22","n":"C6-C7","s":"c6-c7","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Cervical vertebrae 6-7 degeneration","Upper back and shoulder pain","Periarthritis of the shoulder","Elbow","Wrist and hand numbness tingling and pain"]},{"c":"SAC2","n":"Calf","s":"calf","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Calf spasms","Calf pain due to leg cramps or restless leg syndrome","Muscle fibrositis of calf and sciatic neuritis","Muscle spasms"]},{"c":"HCS5","n":"Cardia","s":"cardia","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Achalasia","Nausea","Vomiting","Acid regurgitation","Heartburn","Chest discomfort","Hiatus hernia"]},{"c":"AH1","n":"Cervical Vertebrae","s":"cervical-vertebrae","t":"line","e":"B","p":false,"b":0,"sd":2,"i":["Neck pain","Cervical vertebrae spondylopathy","Degeneration","Injury","Stiff neck due to improper sleeping posture","Muscle fibromyalgia of the shoulder and upper back"]},{"c":"TF2","n":"Cervix","s":"cervix","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Cervicitis","Cervical erosion","Leukorrhea","Prostatitis"]},{"c":"EL14","n":"Cheek Area","s":"cheek-area","t":"area","e":"B","p":false,"b":1,"sd":"cover","i":["Trigeminal neuralgia","Facial paralysis","Facial spasm","Acne","Chloasma","Rosacea"]},{"c":"AH14","n":"Chest","s":"chest","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Chest pain","Stuffiness in the chest","Pleurisy","Costal chondritis","Intercostal neuralgia and herpes zoster"]},{"c":"SC1","n":"Clavicle","s":"clavicle","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Frozen shoulder","Pain in the shoulder","Upper back and neck pain","Pulseless disease"]},{"c":"AH5","n":"Coccyx","s":"coccyx","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Pain on or around the coccyx"]},{"c":"TF3","n":"Constipation Point","s":"constipation-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Constipation"]},{"c":"AT14","n":"Coronary Vascular Subcortex","s":"coronary-vascular-subcortex","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Cardiovascular disorders","Phlebitis","Aorta-arteritis","Hypertension","Arrhythmia"]},{"c":"TF4","n":"Decrease Blood Pressure Point","s":"decrease-blood-pressure-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Hypertension"]},{"c":"POS16","n":"Deep Sleep Point","s":"deep-sleep-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Dream disturbed sleep","Light sleeper","Difficulty falling back asleep"]},{"c":"CYC15","n":"Diabetes","s":"diabetes","t":"point","e":"L","p":false,"b":0,"sd":2,"i":["Diabetes"]},{"c":"HCS1","n":"Diaphragm","s":"diaphragm","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Bleeding","Spasms","Pain","Phrenospasm","Hemorrhagic diseases","Functional metrorrhagia","Menorrhagia","Hematochezia","Dermatosis","Psoriasis","Eczema","Acne"]},{"c":"AT13","n":"Digestive Subcortex","s":"digestive-subcortex","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Digestive disorders","Maldigestion","Gastritis","Gastric ulcer"]},{"c":"AT8","n":"Dizziness Area","s":"dizziness-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Dizziness"]},{"c":"POS6","n":"Dream Disturbed Sleeping Area","s":"dream-disturbed-sleeping-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Poor sleep","Dream disturbed sleep","Difficulty sleeping","Nightmares"]},{"c":"CYC20","n":"Drunk Point","s":"drunk-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Alcohol addiction"]},{"c":"CYC2","n":"Duodenum","s":"duodenum","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Duodenal ulcer","Duodenitis"]},{"c":"POS18","n":"Duodenum Ball of Posterior","s":"duodenum-ball-posterior","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Duodenal ulcer","Duodenitis"]},{"c":"HX1","n":"Ear Apex","s":"ear-apex","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Inflammation","Fever","Hypertension","Neurasthenia","Headache","Dizziness","Eye disorders"]},{"c":"HCS2","n":"Ear Center","s":"ear-center","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Nocturia","Diabetes","Liver and gallbladder diseases","Jaundice","Cardiovascular disorders","Bradycardia"]},{"c":"SC4","n":"Elbow","s":"elbow","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Elbow sprain","Golfer's elbow","Tennis elbow","Rheumatic arthritis of the elbow","Hearing loss"]},{"c":"IN1","n":"Endocrine","s":"endocrine","t":"area","e":"B","p":true,"b":0,"sd":"cover","i":["All endocrine disorders","Hyperthyroidism","Diabetes mellitus","Diabetes insipitus","Allergic diseases","Rheumatic diseases","Collagen diseases","Poor digestion","Atrophic gastritis","Dampness","Swelling","Genitourinary disorders","Prostatitis"]},{"c":"AT16","n":"Epilepsy","s":"epilepsy","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Epilepsy"]},{"c":"HCS4","n":"Esophagus","s":"esophagus","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Esophagitis","Stuffiness sensation in the chest","Globus hysterics (plum-pit syndrome)","Respiratory disorders"]},{"c":"AT17","n":"Exciting Point","s":"exciting-point","t":"point","e":"B","p":false,"b":0,"sd":"cover","i":["Lethargy","Enuresis","Obesity","Diseases due to endocrine or sexual hypofunction"]},{"c":"AH10","n":"External Abdomen","s":"external-abdomen","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Urinary stone"]},{"c":"TR6","n":"External Ear","s":"external-ear","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Impaired hearing","Deafness","Auricular frostbite","Auricular dermatitis","Auricular neuralgia","Pain","Dizziness","Various nasal disorders"]},{"c":"HX4","n":"External Genital","s":"external-genital","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Urethritis","Balanitis","Eczema of the scrotum","Pruritus vulvae","Impotence","Lumbago"]},{"c":"SAC3","n":"External Knee","s":"external-knee","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Disorders of the knee"]},{"c":"TR3","n":"External Nose","s":"external-nose","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Furuncle","Acne","Rosacea","Inflammation of vestibulum nose and chloasma on the nose"]},{"c":"HX5","n":"External Sympathetic","s":"external-sympathetic","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Vertigo","Dizziness","Headaches","Vertex","Forehead headaches","Migraine","Eye diseases"]},{"c":"EL10","n":"Eye","s":"eye","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Acute conjunctivitis","Hordeolum","Chalazions","Keratitis","Iridocyclitis","Myopia","Glaucoma"]},{"c":"TF5","n":"Fallopian Tube","s":"fallopian-tube","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Salpingitis"]},{"c":"SC6","n":"Finger","s":"finger","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Sprain of digital joints","Raynaud's diseases","Hyperhidrosis","Dermatosis","Numbness and tingling of the fingers caused by cervical vertebral diseases","Poor blood circulation"]},{"c":"AT5","n":"Forehead","s":"forehead","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Frontal headache","Dizziness","Poor vision","Fuzziness of the brain"]},{"c":"CYC10","n":"Gallbladder","s":"gallbladder","t":"point","e":"R","p":false,"b":0,"sd":2,"i":["Bitter taste in the mouth","Chest tightness in the costal regions","Herpes zoster","Abdominal distention","Excessive acid reflux","GB channel disorders","Tinnitus","Deafness","Migraine","Stiffness of the neck"]},{"c":"POS5","n":"Gallbladder Area of Posterior","s":"gallbladder-area-posterior","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Acute cholecystitis","Chronic cholecystitis","Cholelithiasis","Chronic cholangitis"]},{"c":"TR11","n":"Glottis","s":"glottis","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Throat disorders","Hoarseness of voice","Globus hysterics","Plum-pit syndrome"]},{"c":"IN3","n":"Gonadotropin","s":"gonadotropin","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Endocrine disorders","Functional disorders of the endocrine system","Impotence","Sexual hypofunction"]},{"c":"TF6","n":"Groin","s":"groin","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Lower abdominal pain","Groin pain","Varicoceles","Hernia","Phlebitis of the spermatic cord"]},{"c":"POS2","n":"Groove of Brain Posterior","s":"groove-brain-posterior","t":"groove","e":"B","p":false,"b":0,"sd":"cover","i":["Brain disorders","Nervous system diseases","Memory loss","Headache","Dizziness","Loss of balance"]},{"c":"EL21","n":"Groove of Cerebral Arteriosclerosis","s":"groove-cerebral-arteriosclerosis","t":"groove","e":"B","p":false,"b":0,"sd":"cover","i":[]},{"c":"EL17","n":"Groove of Coronary Heart Disease","s":"groove-coronary-heart-disease","t":"groove","e":"B","p":false,"b":0,"sd":"cover","i":["Arrhythmia","Coronary heart disease"]},{"c":"EL16","n":"Groove of Hypotension","s":"groove-hypotension","t":"groove","e":"B","p":false,"b":0,"sd":"cover","i":["Hypotension"]},{"c":"POS3","n":"Groove of Leg Posterior","s":"groove-leg-posterior","t":"groove","e":"B","p":false,"b":1,"sd":"cover","i":["Back pain","Leg pain","Sciatic pain"]},{"c":"EL19","n":"Groove of Missing Lower Teeth","s":"groove-missing-lower-teeth","t":"groove","e":"B","p":false,"b":0,"sd":"cover","i":[]},{"c":"EL20","n":"Groove of Missing Upper Teeth","s":"groove-missing-upper-teeth","t":"groove","e":"B","p":false,"b":0,"sd":"cover","i":[]},{"c":"POS4","n":"Groove of Sciatic Posterior","s":"groove-sciatic-posterior","t":"groove","e":"B","p":false,"b":1,"sd":"cover","i":["Lower leg pain","Sciatic neuralgia"]},{"c":"POS1","n":"Groove of Spinal Posterior","s":"groove-spinal-posterior","t":"groove","e":"B","p":false,"b":1,"sd":"cover","i":["Spinal diseases","Whole back pain","Fibromyalgia"]},{"c":"EL18","n":"Groove of Tinnitus","s":"groove-tinnitus","t":"groove","e":"B","p":false,"b":0,"sd":"cover","i":["Hearing disorders","Tinnitus","Deafness"]},{"c":"CVC1","n":"Heart","s":"heart","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Heart disease","Arrhythmia","Hypertension","Ischemia in the brain","Vasculitis","Raynaud's disease","Neurasthenia","Dream-disturbed sleep","Functional imbalance of the vegetative nerves","Neurosis and melancholia"]},{"c":"SAC4","n":"Heel","s":"heel","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Heel pain","Calcaneal hyperplasia","Soft tissue pain","Kidney deficiency"]},{"c":"HX10","n":"Helix 1","s":"helix-1","t":"point","e":"B","p":false,"b":2,"sd":0,"i":["Limb pain","Numbness","Tingling","Arthritis","Carpal tunnel syndrome"]},{"c":"HX16","n":"Helix 1-6","s":"helix-1-6","t":"point","e":"B","p":false,"b":2,"sd":0,"i":[]},{"c":"HX11","n":"Helix 2","s":"helix-2","t":"point","e":"B","p":false,"b":2,"sd":0,"i":["Carpal tunnel syndrome","Allergy disease","Tennis elbow","Golf elbow","Hearing impairment"]},{"c":"HX12","n":"Helix 3","s":"helix-3","t":"point","e":"B","p":false,"b":2,"sd":0,"i":["Shoulder pain","Fibromyalgia"]},{"c":"HX13","n":"Helix 4","s":"helix-4","t":"point","e":"B","p":false,"b":2,"sd":0,"i":["Cervical vertebral degeneration (6-7)","Cervical vertebral injuries","Neck muscle tension","Periarthritis of the shoulder joint","Fibromyalgia","Middle backache","Toothache","TMJ","Periodontal disorders"]},{"c":"HX14","n":"Helix 5","s":"helix-5","t":"point","e":"B","p":false,"b":2,"sd":0,"i":["Ear congestion","Eardrum pressure","Acute otitis","Deafness"]},{"c":"HX15","n":"Helix 6","s":"helix-6","t":"point","e":"B","p":false,"b":2,"sd":0,"i":["Acute conjunctivitis","Sty","Chalazion","Eye diseases","Sore throat"]},{"c":"TF7","n":"Hepatitis","s":"hepatitis","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Diseases of the liver and gallbladder","Pain in the rib rim area"]},{"c":"CYC21","n":"Hepatomegaly Area","s":"hepatomegaly-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Hepatomegaly"]},{"c":"IAC1","n":"Hip","s":"hip","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Pain or neuralgia in the hip or sacral area"]},{"c":"SAC5","n":"Hip Joint","s":"hip-joint","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Pain associated with hip arthralgia","Hip injury","Degeneration of hip joint","Sciatica","Lumbar problems"]},{"c":"AH16","n":"Hot Point","s":"hot-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Thromboangiitis","Phlebitis","Raynaud's disease","Scleroderma"]},{"c":"TR2","n":"Hunger Point","s":"hunger-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Obesity with excessive appetite or nervous overeating"]},{"c":"SAC6","n":"Instep","s":"instep","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Instep pain"]},{"c":"AH7","n":"Intercostal Area","s":"intercostal-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Sprain or contusion of the chest","Herpes zoster","Chest tightness and pain in the rib area which is caused by neurosis"]},{"c":"EL11","n":"Internal Ear","s":"internal-ear","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Tinnitus","Impaired hearing","Otitis media","Auditory vertigo and invagination of the eardrum"]},{"c":"TR10","n":"Internal Nose","s":"internal-nose","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Rhinitis","Sinusitis","Epistaxis","Common cold"]},{"c":"CYC11","n":"Kidney","s":"kidney","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Nephritis","Soreness and pain in the back","Knees and heel","Indigestion","Diarrhea","Impotence","Emission","Menstrual disorder","Amenorrhea","Nervous system disorders","Neurasthenia","Imbalance of the autonomic system functions","Retrogressive diseases of the cervical vertebrae","Lumbar vertebrae or the joints","Lower intelligence and hypomnesis","Tinnitus and impaired hearing","Alopecia","Sudden hair loss","Edema","Ascites"]},{"c":"SAC7","n":"Knee Joint","s":"knee-joint","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Knee arthritis due to various reasons","Knee sprain or contusion","Knee arthralgia"]},{"c":"SC9","n":"Large Auricular Nerve","s":"large-auricular-nerve","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Periarthritis of the shoulder","Numbness of the extremities","Cervical vertebral spondylopathy","Auricular neuralgia"]},{"c":"POS24","n":"Large Auricular Nerve Posterior","s":"large-auricular-nerve-posterior","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Cervical vertebrae 6 and 7 degeneration","Upper back and shoulder pain","Periarthritis of shoulder","Elbow","Wrist and finger and hand tingling and numbness"]},{"c":"CYC5","n":"Large Intestine","s":"large-intestine","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Diarrhea","Constipation","Functional disturbance of the intestine","Dermatosis","Disorders of the nose and throat","Bronchitis and tracheitis"]},{"c":"TR7","n":"Larynx","s":"larynx","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Throat disorders","Acute pharyngitis","Chronic pharyngitis","Hoarseness of voice","Globus hysterics","Bronchial asthma"]},{"c":"HX8","n":"Lesser Occipital Nerve","s":"lesser-occipital-nerve","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Headache","Shen disturbance","Raynaud's disease","Pain","Numbness and tingling of the limbs","Neck pain due to cervical degeneration or disc injury","Occipital headache","Lesser occipital neuralgia","Ear pain"]},{"c":"SC10","n":"Libido","s":"libido","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Impotence","Sexual hypofunction"]},{"c":"CYC8","n":"Liver","s":"liver","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Chronic hepatitis","Post hepatitis syndrome","Bile duct diseases","Chronic gastritis","Abdominal distension","Neurosis","Gynecological disorders","Genitourinary disorders","Vertex headache","Hemopathy","Hypertension","Tightness of tendons and muscles","Dizziness","Numbness or convulsion of the limbs","Facial spasm"]},{"c":"HX9","n":"Liver Yang","s":"liver-yang","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Liver yang rising","Chronic hepatitis"]},{"c":"POS10","n":"Lower Ear Root","s":"lower-ear-root","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Hypotension","Functional disturbance of the endocrine system"]},{"c":"EL6","n":"Lower Jaw","s":"lower-jaw","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Toothache","Periodontitis","Bleeding gums","TMJ","Trigeminal neuralgia"]},{"c":"CYC6","n":"Lower Jiao","s":"lower-jiao","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Dysmenorrhea","Adnexitis","Cervicitis","Endometritis","Endometriosis","Male reproductive system diseases","Prostatitis and lower abdomen pain caused by prostatitis"]},{"c":"EL2","n":"Lower Palate","s":"lower-palate","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Trigeminal neuralgia in the branch of lower jaw (ramus mandibulae)","Oral ulcers"]},{"c":"AH3","n":"Lumbar","s":"lumbar","t":"line","e":"B","p":false,"b":0,"sd":2,"i":["Lumbago caused by various reasons"]},{"c":"AH9","n":"Lumbar Muscles Area","s":"lumbar-muscles-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Lumbar muscular strain","Pain"]},{"c":"POS20","n":"Lumbosacral Posterior","s":"lumbosacral-posterior","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Lumbosacral pain"]},{"c":"CVC2","n":"Lung","s":"lung","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Asthma","Cough","Phlegm","Bronchitis","Bronchial asthma","Pneumonia","Edema","Dropsy","Fever","Common cold","Spontaneous sweating","Night sweats","Dermatosis","Alopecia","Rhinitis","Sinus inflammation","Pharyngitis","Hoarseness of the voice","Hyposmia"]},{"c":"POS9","n":"Middle Ear Root","s":"middle-ear-root","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Cholelithiasis","Cholecystitis","Biliary ascariasis","Nasal stiffness","Tachycardia","Diarrhea","Gastric ulcer","Duodenitis","Migraine"]},{"c":"HCS3","n":"Mouth","s":"mouth","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Oral diseases","Glossitis","Stomatitis","Periodontitis","Bleeding gum","TMJ","Canker sores","Acute and chronic tracheitis","Insomnia","Lumbago","Soreness and pain in the legs","Fatigue","Poor appetite"]},{"c":"TR12","n":"Nasopharynx","s":"nasopharynx","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Postnasal drip","Nasopharynx diseases","Snoring","Apnea"]},{"c":"AH13","n":"Neck","s":"neck","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Neck pain","Hyperthyroidism","Lymphadenitis in the neck"]},{"c":"SC8","n":"Nephritis Point","s":"nephritis-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Nephritis"]},{"c":"AT12","n":"Nervous Subcortex","s":"nervous-subcortex","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Neurosis","Schizophrenia"]},{"c":"AT9","n":"Neurasthenia Area","s":"neurasthenia-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Difficulty sleeping","Especially falling asleep","Neurasthenia"]},{"c":"EL9","n":"Neurasthenia Point","s":"neurasthenia-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Neurasthenia","Dream disturbed sleep","Light sleeper"]},{"c":"AT7","n":"Occiput","s":"occiput","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Vertigo","Dizziness","Convulsion"]},{"c":"IN2","n":"Ovary","s":"ovary","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Ovarian disorders","Ovaritis","Ovarian cysts","Amenorrhea","Adnexitis","Infertility","Functional metorrhagia","Menstrual disorders"]},{"c":"CYC9","n":"Pancreas","s":"pancreas","t":"point","e":"L","p":false,"b":0,"sd":2,"i":["Spleen deficiency","Indigestion","Lethargy","Diabetes","Pancreatitis"]},{"c":"AT4","n":"Parotid","s":"parotid","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Treatment and prevention of parotitis","Dermatosis","Such as cutaneous pruritus and neurodermatitis"]},{"c":"TF9","n":"Pelvis","s":"pelvis","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Pelvic inflammation","Prostatitis","Pain in the lower abdomen and dysmenorrhea"]},{"c":"TR8","n":"Pharynx","s":"pharynx","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Throat diseases","Acute laryngitis","Chronic laryngitis","Tonsillitis","Globus hysterics"]},{"c":"AT2","n":"Pituitary","s":"pituitary","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Diseases due to the functional disturbance of the endocrine glands and gynecopathy","Amenorrhea","Irregular menstruation","Sexual impotence","Diseases due to the functional disturbance of the pituitary gland","Dwarfism","Diabetes insipitus","Diabetes mellitus","Sheehnan's syndrome","Hemostasia","Can be used to treat hemorrhagic diseases","Hematochezia","Profuse menstruation","Functional menorrhagia","Low Blood Pressure"]},{"c":"SAC8","n":"Popliteal Fossa","s":"popliteal-fossa","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Ischemic pain in the popliteal space"]},{"c":"POS19","n":"Popliteal Fossa Posterior","s":"popliteal-fossa-posterior","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Popliteal fossa pain","Sciatica","Knee joint pain","Calf cramps"]},{"c":"IN6","n":"Raise Blood Pressure Point","s":"raise-blood-pressure-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Hypotension"]},{"c":"HX2","n":"Rectum","s":"rectum","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Internal hemorrhoids","External hemorrhoids","Prolapsed rectum","Fecal incontinence","Dysentery","Enteritis"]},{"c":"TR5","n":"Reducing Heart Rate Point","s":"reducing-heart-rate-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Tachycardia","Atrial fibrillation","Paroxysmal tachycardia"]},{"c":"SC12","n":"Rheumatism Line","s":"rheumatism-line","t":"line","e":"B","p":false,"b":0,"sd":"cover","i":["Rheumatic arthritis","Rheumatoid arthritis"]},{"c":"CYC22","n":"Rib Rim","s":"rib-rim","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Liver area pain"]},{"c":"AH11","n":"Sacroiliac Joint","s":"sacroiliac-joint","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Sacroiliac arthralgia and sacroiliac arthritis"]},{"c":"AH4","n":"Sacrum","s":"sacrum","t":"line","e":"B","p":false,"b":0,"sd":2,"i":["Diseases of the sacral vertebrae","Pain in the sacral area","Enuresis"]},{"c":"CVC9","n":"San Jiao","s":"san-jiao","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Abdominal distension","Pain in the costal region","Edema","Constipation","Tinnitus","Facial paralysis","Facial spasm","Toothache","Diseases of the mouth","Diabetes","Weight loss"]},{"c":"IAC2","n":"Sciatic Nerve","s":"sciatic-nerve","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Pain","Sciatic neuralgia"]},{"c":"POS21","n":"Sciatic Nerve Posterior","s":"sciatic-nerve-posterior","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Sciatic pain","Buttock muscle pain"]},{"c":"TF10","n":"Shenmen","s":"shenmen","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Restless spirit","Emotional and mental disorders","Pain","Inflammation"]},{"c":"SC3","n":"Shoulder","s":"shoulder","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Frozen shoulder","Arm pain","Difficulty with the abduction and raising of the arm"]},{"c":"SC2","n":"Shoulder Joint","s":"shoulder-joint","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Shoulder joint sprain"]},{"c":"CYC4","n":"Sigmoid","s":"sigmoid","t":"point","e":"L","p":false,"b":0,"sd":2,"i":["Constipation","Diarrhea","Intestinal dysfunction"]},{"c":"CYC3","n":"Small Intestine","s":"small-intestine","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Indigestion","Diarrhea","Abdominal distension","Constipation","Functional imbalance of the stomach and intestines","Heart diseases","Diseases of the fluids","Hematuria","Deficiency of lactation","Throat pain","Stomatitis","Insufficient lactation"]},{"c":"POS15","n":"Smart Point","s":"smart-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Alzheimer's disease","Forgetfulness"]},{"c":"SAC9","n":"Sole","s":"sole","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Bottom of the foot pain"]},{"c":"CVC6","n":"Spleen","s":"spleen","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Early morning diarrhea","Abdominal distention","Constipation","Indigestion","Menorrhagia","Dysfunctional menorrhagia","Gastroptosis","Rectal prolapse","Hemorrhoids","Lumbago","Pain in the leg and knees","Upper back and shoulder pain","Myatrophy","Anergasia of the extremities","Stomatitis","Cheilitis","Glossitis"]},{"c":"CVC7","n":"Splenomegaly Area","s":"splenomegaly-area","t":"area","e":"L","p":false,"b":0,"sd":"cover","i":["Splenomegaly"]},{"c":"CYC1","n":"Stomach","s":"stomach","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Nausea","Vomiting","Belching","Hiccup","Acid regurgitation","Spleen qi deficiency","Gastritis","Gastric ulcer","Gastric spasm","Toothache","Frontal headache","Nervous system disorders","Hysteria and melancholia"]},{"c":"AT1","n":"Stop Asthma","s":"stop-asthma","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Asthma","Bronchitis","Bronchiectasis"]},{"c":"IAC3","n":"Sympathetic","s":"sympathetic","t":"point","e":"B","p":true,"b":0,"sd":2,"i":["Autonomic nerve disorders","Spasms","Internal organ pain","Vasoconstriction conditions","Over secretion diseases"]},{"c":"CVC5","n":"TB Point","s":"tb-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Intrapulmonary and extrapulmonary tuberculosis"]},{"c":"AT11","n":"Teeth & Larynx","s":"teeth-larynx","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Throat disorders","Toothache"]},{"c":"AT6","n":"Temple","s":"temple","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Headache","Migraine","Blurry vision","Shen disturbance"]},{"c":"POS13","n":"Tennis Elbow Point","s":"tennis-elbow-point","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Tennis elbow","Golfer's elbow"]},{"c":"AT18","n":"Testis","s":"testis","t":"point","e":"B","p":false,"b":0,"sd":"cover","i":["Testitis","Impotence","Sexual hypofunction","Infertility","Prostatitis"]},{"c":"CVC10","n":"Thalamus","s":"thalamus","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Various disorders"]},{"c":"SAC10","n":"Thigh Muscles","s":"thigh-muscles","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Thigh pain"]},{"c":"TR4","n":"Thirst Point","s":"thirst-point","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Diabetes mellitus","Diabetes insipitus","Nervous over drinking"]},{"c":"AH2","n":"Thoracic Vertebrae","s":"thoracic-vertebrae","t":"line","e":"B","p":false,"b":0,"sd":2,"i":["Thoracic vertebrae spondylopathy","Sprain in the thoracic vertebrae"]},{"c":"POS14","n":"Three Shoulder Points","s":"three-shoulder-points","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Frozen shoulder","Posterior shoulder pain","Difficulty abducting the arm"]},{"c":"AH12","n":"Thyroid","s":"thyroid","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Hyperthyroidism","Hypothyroidism","Simple goiter"]},{"c":"EL7","n":"TMJ","s":"tmj","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Acute TMJ","Chronic TMJ"]},{"c":"SAC11","n":"Toe","s":"toe","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Toe sprain","Contusion or frostbite of the toe","Blood circulation disturbance in the extremities","Intolerance or coldness or numbness of the extremities","Tinea pedis"]},{"c":"EL4","n":"Tongue","s":"tongue","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Glossitis","Tongue ulcer","Geographic tongue","Burning tongue","Wrinkled tongue","Split tongue"]},{"c":"EL13","n":"Tonsil","s":"tonsil","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Tonsillitis","Pharyngolaryngitis"]},{"c":"EL1","n":"Tooth","s":"tooth","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Toothache"]},{"c":"CVC3","n":"Trachea","s":"trachea","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Cough","Phlegm","Acute laryngopharyngitis","Chronic laryngopharyngitis","Tracheitis"]},{"c":"POS12","n":"Triangle Area of Cervical Vertebra","s":"triangle-area-cervical-vertebra","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Cervical vertebrae degeneration","Upper back and shoulder pain","Periarthritis of shoulder","Upper limb and finger numbness and tingling","Neck muscle tension","Strained neck","Fibromyalgia"]},{"c":"POS11","n":"Triangle Area of Sciatic","s":"triangle-area-sciatic","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Sciatic nerve pain","Lower back pain caused by kidney stone","Any and all other low back pain"]},{"c":"EL15","n":"Tumor Specific Area 1","s":"tumor-specific-area-1","t":"area","e":"B","p":false,"b":1,"sd":"cover","i":[]},{"c":"POS7","n":"Tumor Specific Area 1 Posterior","s":"tumor-specific-area-1-posterior","t":"area","e":"B","p":false,"b":1,"sd":"cover","i":[]},{"c":"HX7","n":"Tumor Specific Area 2","s":"tumor-specific-area-2","t":"area","e":"B","p":false,"b":1,"sd":"cover","i":[]},{"c":"AH6","n":"Upper Back Area","s":"upper-back-area","t":"area","e":"B","p":false,"b":0,"sd":"cover","i":["Cervical vertebral spondylopathy","Cervical shoulder syndrome","Pain in the shoulder and upper back caused by muscle fibrositis or injury of the shoulder and upper back"]},{"c":"POS8","n":"Upper Ear Root","s":"upper-ear-root","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Epistaxis","Hearing difficulties","Nervous system diseases"]},{"c":"EL5","n":"Upper Jaw","s":"upper-jaw","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Toothache","Periodontitis","Bleeding gums","TMJ","Trigeminal neuralgia"]},{"c":"EL3","n":"Upper Palate","s":"upper-palate","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Cheilitis","Stomatitis","Oral ulcers","Periodontitis","Trigeminal neuralgia"]},{"c":"CYC12","n":"Ureter","s":"ureter","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Urinary stone"]},{"c":"HX3","n":"Urethra","s":"urethra","t":"point","e":"B","p":false,"b":1,"sd":2,"i":["Urinary tract infection","Prostatitis","Nocturia","Urinary frequency","Leakage of urine","Frequent urination","Frequent urge to urinate","Dysuria","Urinary incontinence","Cystitis"]},{"c":"AT3","n":"Vertex","s":"vertex","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Vertex headache","Neurasthenia"]},{"c":"IN4","n":"Vision 1","s":"vision-1","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Glaucoma","Retinopathy and iridocyclitis"]},{"c":"IN5","n":"Vision 2","s":"vision-2","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Myopia","Conjunctivitis","Hordeolum and iridocyclitis"]},{"c":"EL8","n":"Wisdom Teeth","s":"wisdom-teeth","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Wisdom teeth pain","Wisdom teeth periodontitis"]},{"c":"SC5","n":"Wrist","s":"wrist","t":"point","e":"B","p":false,"b":0,"sd":2,"i":["Tendosynovitis","Carpal tunnel syndrome","Hand numbness"]}];
+
+const ZONES = {
+  AH: "Antihelix", AT: "Antitragus", CVC: "Cavum concha", CYC: "Cymba concha", EL: "Earlobe",
+  HCS: "Helix crus and surrounding", HX: "Helix", IAC: "Inferior antihelix crus",
+  IN: "Intertragic notch", POS: "Posterior of ear", SAC: "Superior antihelix crus",
+  SC: "Scapha", TF: "Triangular fossa", TR: "Tragus"
+};
+
+// Everyday words -> the terms the source uses. Each alternative is matched on its own.
+const SYNONYMS = [
+  [["trouble sleeping", "cant sleep", "cannot sleep", "sleep", "sleeping", "insomnia"], ["insomnia", "sleep", "sleeper", "nightmare"]],
+  [["heartburn", "acid reflux", "reflux", "gerd"], ["heartburn", "acid", "reflux", "regurgitation"]],
+  [["period pain", "period cramps", "menstrual cramps", "painful periods", "painful period", "menstrual pain"], ["dysmenorrhea"]],
+  [["heavy periods", "heavy period", "heavy bleeding"], ["menorrhagia", "profuse menstruation", "metrorrhagia", "metorrhagia"]],
+  [["periods", "period", "menstrual", "menstruation"], ["menstrua", "dysmenorrhea", "menorrhagia", "amenorrhea", "metrorrhagia", "metorrhagia"]],
+  [["high blood pressure"], ["hypertension"]],
+  [["low blood pressure"], ["hypotension", "low blood pressure"]],
+  [["blood pressure"], ["hypertension", "hypotension", "blood pressure"]],
+  [["lower back pain", "low back pain", "back pain", "backache", "lower back", "low back"], ["back pain", "backache", "lumbago", "lumbar", "lumbosacral"]],
+  [["neck pain", "stiff neck"], ["neck", "nuchal", "cervical vertebra"]],
+  [["sciatica"], ["sciatic"]],
+  [["anxiety", "anxious", "stress", "stressed", "nervous", "nervousness"], ["anxiety", "stress", "nervousness", "neurosis", "restless spirit"]],
+  [["depression", "depressed", "sad", "sadness"], ["depression", "melancholia"]],
+  [["tired", "tiredness", "fatigue", "low energy", "exhausted"], ["fatigue", "lethargy"]],
+  [["itchy", "itching", "itch"], ["pruritus", "urticaria"]],
+  [["hives"], ["urticaria"]],
+  [["rash", "skin"], ["dermat", "eczema", "psoriasis", "urticaria", "pruritus", "acne"]],
+  [["pimples"], ["acne"]],
+  [["hay fever"], ["allerg", "rhinitis"]],
+  [["allergies", "allergy", "allergic"], ["allerg"]],
+  [["runny nose", "stuffy nose", "congestion", "sinus", "sinuses"], ["rhinitis", "sinus", "nasal", "postnasal"]],
+  [["cold", "flu"], ["common cold"]],
+  [["sore throat", "throat"], ["throat", "pharyng", "laryng", "tonsil"]],
+  [["wheezing", "short of breath", "shortness of breath"], ["asthma"]],
+  [["throwing up", "throw up", "vomit", "nauseous", "nausea"], ["nausea", "vomiting"]],
+  [["stomach ache", "stomachache", "stomach pain", "upset stomach", "indigestion"], ["gastri", "indigestion", "maldigestion", "poor digestion", "abdominal pain"]],
+  [["bloating", "bloated", "gas"], ["distension", "distention", "flatulence", "belching"]],
+  [["hemorrhoids", "hemorrhoid", "piles"], ["hemorrhoid"]],
+  [["weight loss", "lose weight", "overweight", "weight", "obesity", "appetite"], ["obesity", "weight", "appetite", "overeating"]],
+  [["bedwetting", "bed wetting"], ["enuresis"]],
+  [["peeing", "pee", "urination", "urinary", "uti"], ["urin", "nocturia", "dysuria", "cystitis", "enuresis"]],
+  [["kidney stones", "kidney stone"], ["urinary stone", "kidney stone"]],
+  [["gallstones", "gallstone", "gall stones"], ["cholelithiasis"]],
+  [["ringing in the ears", "ringing ears", "ear ringing", "ringing"], ["tinnitus"]],
+  [["hearing loss", "hard of hearing", "deaf"], ["hearing", "deafness"]],
+  [["earache", "ear ache", "ear pain", "ear infection"], ["ear pain", "otitis", "ear congestion", "auricular neuralgia"]],
+  [["dizzy", "dizziness", "vertigo", "lightheaded"], ["dizziness", "vertigo"]],
+  [["headaches", "headache"], ["headache", "migraine"]],
+  [["tooth pain", "toothache", "teeth"], ["tooth", "teeth", "periodont"]],
+  [["jaw pain", "jaw"], ["tmj", "jaw"]],
+  [["mouth sores", "mouth sore", "canker sores", "canker sore", "mouth ulcer", "mouth ulcers"], ["canker", "oral ulcer", "stomatitis", "tongue ulcer"]],
+  [["pink eye"], ["conjunctivitis"]],
+  [["stye"], ["sty", "hordeolum", "chalazion"]],
+  [["eyesight", "eyes", "eye", "vision"], ["eye", "vision", "myopia", "glaucoma", "conjunctivitis"]],
+  [["nosebleeds", "nosebleed", "nose bleed"], ["epistaxis"]],
+  [["shingles"], ["herpes zoster"]],
+  [["quit smoking", "smoking", "nicotine", "cigarettes"], ["cigarette"]],
+  [["drinking", "alcohol"], ["alcohol"]],
+  [["memory", "forgetful", "forgetting"], ["memory", "forgetfulness", "hypomnesis", "alzheimer"]],
+  [["hair loss", "balding"], ["hair loss", "alopecia"]],
+  [["night sweats", "sweating", "sweat"], ["sweat", "hyperhidrosis"]],
+  [["water retention", "swelling", "swollen"], ["edema", "swelling", "water retention", "dropsy"]],
+  [["hiccups", "hiccup"], ["hiccup", "phrenospasm"]],
+  [["erectile dysfunction", "sex drive", "libido"], ["impotence", "sexual"]],
+  [["fertility"], ["infertility"]],
+  [["palpitations", "racing heart", "heart rate"], ["tachycardia", "arrhythmia", "atrial fibrillation", "bradycardia"]],
+  [["heart"], ["heart disease", "cardiovascular", "coronary", "arrhythmia", "tachycardia", "bradycardia", "atrial"]],
+  [["blood sugar"], ["diabetes"]],
+  [["cramps", "cramp"], ["cramp", "spasm"]],
+  [["numbness", "numb", "tingling", "pins and needles"], ["numbness", "tingling"]]
+];
+const STOP = new Set(["a","an","the","of","in","my","i","have","has","with","and","or","for","to","is","on","from","me","feel","feeling","problem","problems","issue","issues","trouble","bad","really","very","get","getting","when","at","it","that","help"]);
+
+function norm(s) {
+  return String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+function stem(w) {
+  if (w.length > 4 && w.endsWith("ies")) return w.slice(0, -3);
+  if (w.length > 4 && w.endsWith("s") && !/[siu]s$/.test(w)) return w.slice(0, -1);
+  return w;
+}
+// Short tokens must start a word ("ear" must not hit "heart"); longer ones may sit inside one.
+function tokenHits(tok, words) {
+  if (tok.length <= 4) return words.some(w => w.startsWith(tok));
+  return words.some(w => w.includes(tok));
+}
+function altHits(alt, words) { return alt.every(t => tokenHits(t, words)); }
+
+const SYN_INDEX = [];
+SYNONYMS.forEach(([keys, alts]) => keys.forEach(k => SYN_INDEX.push([norm(k), alts])));
+SYN_INDEX.sort((a, b) => b[0].length - a[0].length);
+
+function parseQuery(raw) {
+  let q = " " + norm(raw) + " ";
+  const groups = [];
+  const related = new Set();
+  for (const [key, alts] of SYN_INDEX) {
+    const needle = " " + key + " ";
+    if (q.includes(needle)) {
+      groups.push(alts.map(a => norm(a).split(" ")));
+      alts.forEach(a => related.add(a));
+      q = q.split(needle).join("  ");
+    }
+  }
+  let words = q.trim().split(/\s+/).filter(Boolean);
+  const kept = words.filter(w => !STOP.has(w));
+  if (kept.length || groups.length) words = kept;
+  words.forEach(w => groups.push([[stem(w)]]));
+  return { groups, related: [...related] };
+}
+
+const POINTS = DATA.map(p => ({
+  ...p,
+  zone: p.c.replace(/[0-9-]+$/, ""),
+  terms: p.i.map(raw => ({ raw, words: norm(raw).split(" ") })),
+  nameWords: norm(p.n + " " + p.c).split(" ")
+}));
+
+function search(raw, opts) {
+  opts = opts || {};
+  const { groups, related } = parseQuery(raw);
+  const out = [];
+  for (const p of POINTS) {
+    if (opts.zone && p.zone !== opts.zone) continue;
+    if (opts.hidePreg && p.p) continue;
+    if (!groups.length) { out.push({ p, hits: new Set(), score: 0 }); continue; }
+    const perGroup = groups.map(alts => ({
+      terms: p.terms.filter(t => alts.some(a => altHits(a, t.words))),
+      name: alts.some(a => altHits(a, p.nameWords))
+    }));
+    if (!perGroup.every(g => g.terms.length || g.name)) continue;
+    const nameAll = perGroup.every(g => g.name);
+    const strong = p.terms.filter(t => perGroup.every(g => g.terms.includes(t)));
+    let hits, score;
+    if (strong.length) { hits = new Set(strong); score = 10 + strong.length; }
+    else if (nameAll) { hits = new Set(); score = 8; }
+    else { hits = new Set(perGroup.flatMap(g => g.terms)); score = 1; }
+    if (nameAll) score += 5;
+    out.push({ p, hits, score });
+  }
+  out.sort((a, b) => b.score - a.score || a.p.n.localeCompare(b.p.n));
+  return { results: out, related, hasQuery: groups.length > 0 };
+}
+
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const SRC = "https://www.mastertungacupuncture.org/acupuncture/auricular/lch/points/";
+
+  Object.keys(ZONES).forEach(z => {
+    const o = document.createElement("option");
+    o.value = z; o.textContent = ZONES[z] + " (" + z + ")";
+    $("zone").appendChild(o);
+  });
+  ["Headache", "Trouble sleeping", "Back pain", "Anxiety", "Heartburn", "Period pain", "Allergies", "Sciatica", "High blood pressure", "Toothache"].forEach(label => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = label;
+    b.addEventListener("click", () => { $("q").value = label; render(); $("q").focus(); });
+    $("chips").appendChild(b);
+  });
+
+  function row({ p, hits }) {
+    const ear = p.e === "L" ? "left ear only" : p.e === "R" ? "right ear only" : "both ears";
+    const seeds = p.sd === 2 ? "2 seeds" : p.sd === "cover" ? "seeds to cover the area" : "";
+    const meta = [ZONES[p.zone] || p.zone, p.t !== "point" ? p.t : "", ear, seeds].filter(Boolean).join(" · ");
+    const badges = [];
+    if (p.b === 2) badges.push('<span class="badge">Bleeding only</span>');
+    if (p.b === 1) badges.push('<span class="badge">Can also be bled</span>');
+    if (p.p) badges.push('<span class="badge warn">Avoid in pregnancy</span>');
+    const ind = p.terms.length
+      ? '<p class="ind">' + p.terms.map(t => hits.has(t) ? "<mark>" + esc(t.raw) + "</mark>" : esc(t.raw)).join(", ") + "</p>"
+      : '<p class="ind none">No indications listed on the source page.</p>';
+    return '<li class="pt"><div class="pt-head"><h2>' + esc(p.n) + '</h2><span class="code">' + esc(p.c) + "</span></div>" +
+      '<p class="meta"><span>' + esc(meta) + "</span>" + badges.join("") + "</p>" + ind +
+      '<a class="more" href="' + SRC + esc(p.s) + '" target="_blank" rel="noopener">Location and details on eLotus ↗</a></li>';
+  }
+
+  function render() {
+    const raw = $("q").value;
+    $("clear").hidden = !raw;
+    const { results, related, hasQuery } = search(raw, { zone: $("zone").value, hidePreg: $("preg").checked });
+    const n = results.length;
+    const filtered = $("zone").value || $("preg").checked;
+    let head;
+    if (!hasQuery) head = "<strong>" + n + (filtered ? " points with these filters" : " points, A to Z") + "</strong><small>Search above to narrow the list by symptom.</small>";
+    else {
+      head = "<strong>" + n + (n === 1 ? " point lists" : " points list") + " “" + esc(raw.trim()) + "”</strong>";
+      if (related.length && n) head += "<small>Also searched the source’s wording: " + esc(related.join(", ")) + "</small>";
+    }
+    $("status").innerHTML = n || !hasQuery ? head : "";
+    $("results").innerHTML = results.map(row).join("");
+    $("results").hidden = !n;
+    $("empty").hidden = !!n;
+    if (!n) {
+      $("empty").innerHTML = "<p><strong>No points list “" + esc(raw.trim()) + "”" + (filtered ? " with these filters" : "") + ".</strong></p>" +
+        "<p>Try one plain word (“knee”, “cough”), the medical term (“dysmenorrhea”), or a point name or code (“Shenmen”, “TF10”)." + (filtered ? " Clearing the zone and pregnancy filters may also help." : "") + "</p>";
+    }
+  }
+
+  let timer;
+  $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 80); });
+  $("clear").addEventListener("click", () => { $("q").value = ""; render(); $("q").focus(); });
+  $("zone").addEventListener("change", render);
+  $("preg").addEventListener("change", render);
+  render();
+}
+</script>
+
+</body>
+</html>
